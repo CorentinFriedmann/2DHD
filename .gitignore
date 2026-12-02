@@ -1,0 +1,37 @@
+# Unreal Engine generated directories
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+
+# Visual Studio / Rider / IDE files
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.csproj
+*.user
+*.code-workspace
+
+# Compiled artifacts
+*.dll
+*.exe
+*.pdb
+*.lib
+*.obj
+*.o
+*.so
+*.dylib
+*.app
+
+# OS files
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
