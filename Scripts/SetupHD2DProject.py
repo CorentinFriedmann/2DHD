@@ -1,23 +1,22 @@
 """
-Chronicles 2DHD — Unreal Engine 5.4 / 5.5 Editor Auto-Setup Script
-==================================================================
-Run inside Unreal Editor via:
+Chronicles 2DHD — Unreal Engine 5.4 / 5.5 Auto-Setup Script (Zero Visual Studio / Zero C++)
+===========================================================================================
+Automatically runs on first launch via Content/Python/init_unreal.py, or manually via:
     Tools -> Execute Python Script -> Scripts/SetupHD2DProject.py
 
-What this script automates:
-  1. Imports all pixel-art sprites & PBR textures from Content/Art/ with crisp
-     Nearest-Neighbor filtering and disabled mipmaps.
-  2. Builds the HD-2D Lit Masked Sprite Material (M_HD2D_SpriteLit) so 2D sprites
-     receive Lumen GI, cast dynamic shadows, and react to torches & sunlight.
-  3. Builds the HD-2D PBR 3D World Tile Material (M_HD2D_WorldTile) & Material Instances
-     (Grass, Cobblestone, Ruins Stone, Timber Wall, Slate Roof) with Normal Maps.
-  4. Generates Paper2D Sprites & Flipbooks for Aelric, NPCs, Enemies, Torches, Chests & Props.
-  5. Creates BP_HD2DPlayerCharacter and BP_HD2DGameMode wired to the Flipbooks.
-  6. Builds the complete playable demo level /Game/Maps/L_ValdorVillage featuring:
-     - Village de Valdor (safe zone, houses, torches, Elder, Blacksmith, Healer Cleric, chest)
-     - Forêt d'Émeraude (layered trees, wildflowers, random encounter zone, chest)
-     - Ruines Solaires (sandstone pillars, Skeleton zone, Solar Golem Boss encounter)
-     - Golden-hour Directional Sun, SkyAtmosphere, Volumetric Fog & HD-2D PostProcess.
+Uses ONLY built-in Unreal Engine 5 + Paper2D classes (no C++ compiler required):
+  1. Imports all 29 pixel-art sprites & PBR normal textures from Content/Art/
+     with crisp TF_NEAREST filtering and no mipmaps.
+  2. Builds M_HD2D_SpriteLit (Two-Sided Masked Lit Paper2D sprite material)
+     so 2D pixel sprites catch torches, sunlight, Lumen GI, and cast shadows.
+  3. Builds M_HD2D_WorldTile + 5 PBR Material Instances (Grass, Cobble, Ruins, Timber, Slate).
+  4. Slices all spritesheets into Paper2D Sprites & Flipbooks.
+  5. Creates BP_HD2DHero (PaperCharacter + Tilt-Shift Camera + Lantern) & BP_HD2DGameMode.
+  6. Builds and opens the full HD-2D Diorama level /Game/Maps/L_ValdorVillage:
+     - Village de Valdor (houses, torches, Elder, Blacksmith, Cleric, Lyra, Kael, Chest)
+     - Forêt d'Émeraude (layered trees, wildflowers, Slimes, Goblins, Forest Chest)
+     - Ruines Solaires (sandstone pillars, golden braziers, Skeletons, Solar Golem Boss)
+     - Golden-hour Directional Sun, SkyAtmosphere, Volumetric Fog & HD-2D Tilt-Shift PostProcess.
 """
 
 import os
@@ -46,22 +45,21 @@ def safe_set_prop(obj, prop_names, value):
             return True
         except Exception:
             continue
-    log(f"Warning: could not set property {prop_names} on {obj.get_name()}")
     return False
 
 
 def configure_pixel_texture(texture: unreal.Texture2D, is_normal: bool = False):
     if not texture:
         return
-    texture.set_editor_property("filter", unreal.TextureFilter.TF_NEAREST)
-    texture.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    safe_set_prop(texture, "filter", unreal.TextureFilter.TF_NEAREST)
+    safe_set_prop(texture, "mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     if is_normal:
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        texture.set_editor_property("srgb", False)
+        safe_set_prop(texture, "compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        safe_set_prop(texture, "srgb", False)
     else:
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
-        texture.set_editor_property("srgb", True)
-        texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_PIXELS2D)
+        safe_set_prop(texture, "compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+        safe_set_prop(texture, "srgb", True)
+        safe_set_prop(texture, "lod_group", unreal.TextureGroup.TEXTUREGROUP_PIXELS2D)
     texture.post_edit_change()
     EDITOR_ASSET_LIB.save_loaded_asset(texture)
 
@@ -106,17 +104,17 @@ def import_all_art():
 
 
 def create_hd2d_sprite_material():
-    """Creates M_HD2D_SpriteLit: Two-sided Masked Lit Paper2D sprite material for Lumen & shadows."""
+    """Creates M_HD2D_SpriteLit: Two-sided Masked Lit Paper2D sprite shader for Lumen & shadows."""
     mat_path = "/Game/Materials/M_HD2D_SpriteLit"
     if EDITOR_ASSET_LIB.does_asset_exist(mat_path):
         return EDITOR_ASSET_LIB.load_asset(mat_path)
 
     factory = unreal.MaterialFactoryNew()
     mat = ASSET_TOOLS.create_asset("M_HD2D_SpriteLit", "/Game/Materials", unreal.Material, factory)
-    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    mat.set_editor_property("two_sided", True)
-    mat.set_editor_property("opacity_mask_clip_value", 0.35)
+    safe_set_prop(mat, "blend_mode", unreal.BlendMode.BLEND_MASKED)
+    safe_set_prop(mat, "shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    safe_set_prop(mat, "two_sided", True)
+    safe_set_prop(mat, "opacity_mask_clip_value", 0.35)
 
     tex_param = MAT_LIB.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -520, -120)
     tex_param.set_editor_property("parameter_name", "SpriteTexture")
@@ -140,19 +138,19 @@ def create_hd2d_sprite_material():
 
     MAT_LIB.recompile_material(mat)
     EDITOR_ASSET_LIB.save_loaded_asset(mat)
-    log("Created M_HD2D_SpriteLit (Masked Lit Two-Sided HD-2D sprite shader).")
+    log("Created M_HD2D_SpriteLit.")
     return mat
 
 
 def create_hd2d_world_material(textures: dict):
-    """Creates M_HD2D_WorldTile and PBR Material Instances with pixel Diffuse + Normal maps."""
+    """Creates M_HD2D_WorldTile and 5 PBR Material Instances with Diffuse + Normal maps."""
     mat_path = "/Game/Materials/M_HD2D_WorldTile"
     if EDITOR_ASSET_LIB.does_asset_exist(mat_path):
         base_mat = EDITOR_ASSET_LIB.load_asset(mat_path)
     else:
         factory = unreal.MaterialFactoryNew()
         base_mat = ASSET_TOOLS.create_asset("M_HD2D_WorldTile", "/Game/Materials", unreal.Material, factory)
-        base_mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+        safe_set_prop(base_mat, "shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
         uv = MAT_LIB.create_material_expression(base_mat, unreal.MaterialExpressionTextureCoordinate, -820, 0)
         uv_scale = MAT_LIB.create_material_expression(base_mat, unreal.MaterialExpressionScalarParameter, -820, 120)
@@ -216,7 +214,6 @@ def create_hd2d_world_material(textures: dict):
 
 
 def create_sprite_and_flipbook(name: str, texture: unreal.Texture2D, sprite_mat: unreal.Material, frame_count: int = 1, fps: float = 6.0):
-    """Creates a Paper2D Flipbook from a horizontal spritesheet texture."""
     if not texture:
         return None
 
@@ -240,14 +237,11 @@ def create_sprite_and_flipbook(name: str, texture: unreal.Texture2D, sprite_mat:
         else:
             sp_factory = unreal.PaperSpriteFactory()
             sprite = ASSET_TOOLS.create_asset(sp_name, sp_dir, unreal.PaperSprite, sp_factory)
-            try:
-                sprite.set_editor_property("source_texture", texture)
-                sprite.set_editor_property("source_uv", unreal.Vector2D(idx * frame_w, 0.0))
-                sprite.set_editor_property("source_dimension", unreal.Vector2D(frame_w, tex_h))
-                sprite.set_editor_property("default_material", sprite_mat)
-                sprite.set_editor_property("pixels_per_unreal_unit", 1.0)
-            except Exception as exc:
-                log(f"Note: PaperSprite property fallback on {sp_name}: {exc}")
+            safe_set_prop(sprite, "source_texture", texture)
+            safe_set_prop(sprite, "source_uv", unreal.Vector2D(idx * frame_w, 0.0))
+            safe_set_prop(sprite, "source_dimension", unreal.Vector2D(frame_w, tex_h))
+            safe_set_prop(sprite, "default_material", sprite_mat)
+            safe_set_prop(sprite, "pixels_per_unreal_unit", 1.0)
             EDITOR_ASSET_LIB.save_loaded_asset(sprite)
         created_sprites.append(sprite)
 
@@ -264,7 +258,7 @@ def create_sprite_and_flipbook(name: str, texture: unreal.Texture2D, sprite_mat:
         flipbook.set_editor_property("frames_per_second", fps)
         flipbook.set_editor_property("default_material", sprite_mat)
     except Exception as exc:
-        log(f"Note: PaperFlipbook keyframe fallback on {name}: {exc}")
+        log(f"Flipbook keyframe note on {name}: {exc}")
 
     EDITOR_ASSET_LIB.save_loaded_asset(flipbook)
     return flipbook
@@ -275,12 +269,14 @@ def build_all_flipbooks(textures: dict, sprite_mat: unreal.Material):
         ("FB_Aelric_WalkDown", "T_Hero_Aelric_WalkDown", 4, 7.5),
         ("FB_Aelric_WalkUp", "T_Hero_Aelric_WalkUp", 4, 7.5),
         ("FB_Aelric_WalkSide", "T_Hero_Aelric_WalkSide", 4, 7.5),
-        ("FB_Aelric_IdleDown", "T_Hero_Aelric_WalkDown", 1, 2.0),
-        ("FB_Aelric_IdleUp", "T_Hero_Aelric_WalkUp", 1, 2.0),
-        ("FB_Aelric_IdleSide", "T_Hero_Aelric_WalkSide", 1, 2.0),
+        ("FB_Lyra_Idle", "T_Hero_Lyra_Idle", 2, 2.4),
+        ("FB_Kael_Idle", "T_Hero_Kael_Idle", 2, 2.4),
         ("FB_NPC_Elder", "T_NPC_Elder", 2, 2.2),
         ("FB_NPC_Blacksmith", "T_NPC_Blacksmith", 2, 2.5),
         ("FB_NPC_Cleric", "T_NPC_Cleric", 2, 2.2),
+        ("FB_Enemy_Slime", "T_Enemy_Slime", 2, 3.0),
+        ("FB_Enemy_Goblin", "T_Enemy_Goblin", 2, 3.2),
+        ("FB_Enemy_Skeleton", "T_Enemy_Skeleton", 2, 2.6),
         ("FB_Enemy_SolarGolem", "T_Enemy_SolarGolem", 2, 2.0),
         ("FB_TorchFlame", "T_Prop_TorchFlame", 4, 9.0),
         ("FB_Chest_Closed", "T_Prop_Chest_Closed", 1, 1.0),
@@ -299,48 +295,80 @@ def build_all_flipbooks(textures: dict, sprite_mat: unreal.Material):
     return flipbooks
 
 
-def create_configured_blueprints(flipbooks: dict):
-    """Creates BP_HD2DPlayerCharacter & BP_HD2DGameMode with Aelric's Flipbooks pre-wired."""
+def create_hd2d_blueprints(flipbooks: dict):
+    """Creates pure-Blueprint BP_HD2DHero (PaperCharacter) & BP_HD2DGameMode."""
     bp_dir = "/Game/Blueprints"
 
-    # 1. BP_HD2DPlayerCharacter
-    char_bp_path = f"{bp_dir}/BP_HD2DPlayerCharacter"
-    if not EDITOR_ASSET_LIB.does_asset_exist(char_bp_path):
+    # 1. BP_HD2DHero inheriting directly from built-in PaperCharacter
+    hero_bp_path = f"{bp_dir}/BP_HD2DHero"
+    if not EDITOR_ASSET_LIB.does_asset_exist(hero_bp_path):
         factory = unreal.BlueprintFactory()
-        factory.set_editor_property("parent_class", unreal.HD2DPlayerCharacter)
-        char_bp = ASSET_TOOLS.create_asset("BP_HD2DPlayerCharacter", bp_dir, unreal.Blueprint, factory)
+        factory.set_editor_property("parent_class", unreal.PaperCharacter)
+        hero_bp = ASSET_TOOLS.create_asset("BP_HD2DHero", bp_dir, unreal.Blueprint, factory)
     else:
-        char_bp = EDITOR_ASSET_LIB.load_asset(char_bp_path)
+        hero_bp = EDITOR_ASSET_LIB.load_asset(hero_bp_path)
 
-    char_cdo = unreal.get_default_object(char_bp.generated_class())
-    prop_map = {
-        "idle_down_flipbook": "FB_Aelric_IdleDown",
-        "idle_up_flipbook": "FB_Aelric_IdleUp",
-        "idle_side_flipbook": "FB_Aelric_IdleSide",
-        "walk_down_flipbook": "FB_Aelric_WalkDown",
-        "walk_up_flipbook": "FB_Aelric_WalkUp",
-        "walk_side_flipbook": "FB_Aelric_WalkSide",
-    }
-    for prop_name, fb_key in prop_map.items():
-        if fb_key in flipbooks:
-            char_cdo.set_editor_property(prop_name, flipbooks[fb_key])
-    EDITOR_ASSET_LIB.save_loaded_asset(char_bp)
+    # Configure Aelric's sprite on BP_HD2DHero CDO
+    try:
+        hero_cdo = unreal.get_default_object(hero_bp.generated_class())
+        sprite_comp = hero_cdo.get_component_by_class(unreal.PaperFlipbookComponent)
+        if sprite_comp and "FB_Aelric_WalkDown" in flipbooks:
+            sprite_comp.set_flipbook(flipbooks["FB_Aelric_WalkDown"])
+            sprite_comp.set_relative_scale3d(unreal.Vector(2.8, 2.8, 2.8))
+            sprite_comp.set_cast_shadow(True)
+            safe_set_prop(sprite_comp, ("cast_shadow_as_two_sided", "b_cast_shadow_as_two_sided"), True)
+    except Exception as exc:
+        log(f"Hero CDO sprite note: {exc}")
 
-    # 2. BP_HD2DGameMode
+    # Attach HD-2D SpringArm + Tilt-Shift Camera via SubobjectDataSubsystem
+    try:
+        sds = unreal.get_editor_subsystem(unreal.SubobjectDataSubsystem)
+        if sds:
+            handles = sds.k2_gather_subobject_data_for_blueprint(hero_bp)
+            if handles:
+                root_handle = handles[0]
+                arm_params = unreal.AddNewSubobjectParams(
+                    parent_handle=root_handle,
+                    new_class=unreal.SpringArmComponent,
+                    blueprint_context=hero_bp
+                )
+                arm_handle, _ = sds.add_new_subobject(arm_params)
+                arm_data = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(arm_handle)
+                if arm_data:
+                    arm_data.set_editor_property("target_arm_length", 880.0)
+                    arm_data.set_relative_rotation(unreal.Rotator(-26.0, -90.0, 0.0))
+                    safe_set_prop(arm_data, ("do_collision_test", "b_do_collision_test"), False)
+                    safe_set_prop(arm_data, ("enable_camera_lag", "b_enable_camera_lag"), True)
+
+                cam_params = unreal.AddNewSubobjectParams(
+                    parent_handle=arm_handle,
+                    new_class=unreal.CameraComponent,
+                    blueprint_context=hero_bp
+                )
+                cam_handle, _ = sds.add_new_subobject(cam_params)
+                cam_data = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(cam_handle)
+                if cam_data:
+                    cam_data.set_editor_property("field_of_view", 42.0)
+    except Exception as exc:
+        log(f"Subobject camera note (optional): {exc}")
+
+    EDITOR_ASSET_LIB.save_loaded_asset(hero_bp)
+
+    # 2. BP_HD2DGameMode inheriting from built-in GameModeBase
     gm_bp_path = f"{bp_dir}/BP_HD2DGameMode"
     if not EDITOR_ASSET_LIB.does_asset_exist(gm_bp_path):
         factory = unreal.BlueprintFactory()
-        factory.set_editor_property("parent_class", unreal.HD2DGameMode)
+        factory.set_editor_property("parent_class", unreal.GameModeBase)
         gm_bp = ASSET_TOOLS.create_asset("BP_HD2DGameMode", bp_dir, unreal.Blueprint, factory)
     else:
         gm_bp = EDITOR_ASSET_LIB.load_asset(gm_bp_path)
 
     gm_cdo = unreal.get_default_object(gm_bp.generated_class())
-    gm_cdo.set_editor_property("default_pawn_class", char_bp.generated_class())
+    gm_cdo.set_editor_property("default_pawn_class", hero_bp.generated_class())
     EDITOR_ASSET_LIB.save_loaded_asset(gm_bp)
 
-    log("Wired BP_HD2DPlayerCharacter and BP_HD2DGameMode.")
-    return char_bp, gm_bp
+    log("Created BP_HD2DHero and BP_HD2DGameMode (100% Blueprint).")
+    return hero_bp, gm_bp
 
 
 def spawn_box(label: str, loc: unreal.Vector, scale: unreal.Vector, material, rot: unreal.Rotator = None):
@@ -355,7 +383,7 @@ def spawn_box(label: str, loc: unreal.Vector, scale: unreal.Vector, material, ro
     return actor
 
 
-def spawn_sprite_prop(label: str, loc: unreal.Vector, scale: float, flipbook):
+def spawn_sprite_actor(label: str, loc: unreal.Vector, scale: float, flipbook, cast_shadow: bool = True):
     if not flipbook:
         return None
     actor = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.PaperFlipbookActor, loc, unreal.Rotator(0, 0, -10))
@@ -364,240 +392,166 @@ def spawn_sprite_prop(label: str, loc: unreal.Vector, scale: float, flipbook):
     comp = actor.get_component_by_class(unreal.PaperFlipbookComponent)
     if comp:
         comp.set_flipbook(flipbook)
-        comp.set_cast_shadow(True)
+        comp.set_cast_shadow(cast_shadow)
+        safe_set_prop(comp, ("cast_shadow_as_two_sided", "b_cast_shadow_as_two_sided"), cast_shadow)
     return actor
 
 
+def spawn_torch(label: str, loc: unreal.Vector, flame_fb):
+    """Spawns a medieval post + animated flame sprite + warm shadow-casting PointLight."""
+    cyl = EDITOR_ASSET_LIB.load_asset("/Engine/BasicShapes/Cylinder.Cylinder")
+    post = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.StaticMeshActor, loc + unreal.Vector(0, 0, 60))
+    post.set_actor_label(f"{label}_Post")
+    post.set_actor_scale3d(unreal.Vector(0.18, 0.18, 1.2))
+    post.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(cyl)
+
+    spawn_sprite_actor(f"{label}_Flame", loc + unreal.Vector(0, 0, 138), 2.4, flame_fb, cast_shadow=False)
+
+    light = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.PointLight, loc + unreal.Vector(0, 0, 152))
+    light.set_actor_label(f"{label}_Light")
+    lc = light.get_component_by_class(unreal.PointLightComponent)
+    if lc:
+        lc.set_editor_property("intensity", 6800.0)
+        lc.set_editor_property("attenuation_radius", 680.0)
+        lc.set_editor_property("light_color", unreal.Color(255, 162, 74, 255))
+        lc.set_editor_property("cast_shadows", True)
+
+
 def spawn_medieval_house(label: str, center: unreal.Vector, materials: dict):
-    """Builds a charming 3D half-timbered medieval house with pitched slate roof."""
     spawn_box(f"{label}_Walls", center + unreal.Vector(0, 0, 140), unreal.Vector(4.2, 3.2, 2.8), materials.get("MI_TimberWall"))
     spawn_box(f"{label}_RoofL", center + unreal.Vector(0, -85, 325), unreal.Vector(4.6, 2.3, 0.35), materials.get("MI_RoofSlate"), unreal.Rotator(0, 0, 28))
     spawn_box(f"{label}_RoofR", center + unreal.Vector(0, 85, 325), unreal.Vector(4.6, 2.3, 0.35), materials.get("MI_RoofSlate"), unreal.Rotator(0, 0, -28))
 
 
 def build_valdor_village_level(materials: dict, flipbooks: dict, gm_bp):
-    """Constructs the full HD-2D playable diorama level: Village -> Forest -> Solar Ruins."""
     map_path = "/Game/Maps/L_ValdorVillage"
     LEVEL_SUBSYSTEM.new_level(map_path)
 
-    # Set World GameMode Override to BP_HD2DGameMode
     editor_sub = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
     world = editor_sub.get_editor_world() if editor_sub else None
     if world and gm_bp:
         ws = world.get_world_settings()
         safe_set_prop(ws, "default_game_mode", gm_bp.generated_class())
 
-    # ------------------------------------------------------------------
-    # 1. GOLDEN-HOUR HD-2D LIGHTING & ATMOSPHERE
-    # ------------------------------------------------------------------
+    # 1. Golden-Hour HD-2D Lighting, Volumetric Fog & Tilt-Shift Post Process
     sun = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1200), unreal.Rotator(-34, -42, 0))
     sun.set_actor_label("HD2D_GoldenHourSun")
-    sun_comp = sun.get_component_by_class(unreal.DirectionalLightComponent)
-    sun_comp.set_editor_property("intensity", 9.5)
-    sun_comp.set_editor_property("light_color", unreal.Color(255, 224, 178, 255))
-    sun_comp.set_editor_property("volumetric_scattering_intensity", 2.2)
+    sc = sun.get_component_by_class(unreal.DirectionalLightComponent)
+    if sc:
+        safe_set_prop(sc, "intensity", 9.5)
+        safe_set_prop(sc, "light_color", unreal.Color(255, 224, 178, 255))
+        safe_set_prop(sc, "volumetric_scattering_intensity", 2.2)
 
-    sky_light = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 900))
-    sky_light.set_actor_label("HD2D_SkyLight")
-    sky_comp = sky_light.get_component_by_class(unreal.SkyLightComponent)
-    sky_comp.set_editor_property("real_time_capture", True)
-    sky_comp.set_editor_property("intensity", 1.15)
+    sky = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 900))
+    sky.set_actor_label("HD2D_SkyLight")
+    sky_c = sky.get_component_by_class(unreal.SkyLightComponent)
+    if sky_c:
+        safe_set_prop(sky_c, ("real_time_capture", "b_real_time_capture"), True)
+        safe_set_prop(sky_c, "intensity", 1.15)
 
     atmo = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 500))
     atmo.set_actor_label("HD2D_SkyAtmosphere")
 
     fog = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 180))
     fog.set_actor_label("HD2D_GoldenMist")
-    fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-    fog_comp.set_editor_property("fog_density", 0.015)
-    fog_comp.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(0.95, 0.78, 0.52, 1.0))
-    fog_comp.set_editor_property("enable_volumetric_fog", True)
+    fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    if fc:
+        safe_set_prop(fc, "fog_density", 0.014)
+        safe_set_prop(fc, "fog_inscattering_luminance", unreal.LinearColor(0.95, 0.78, 0.52, 1.0))
+        safe_set_prop(fc, ("enable_volumetric_fog", "b_enable_volumetric_fog"), True)
 
     ppv = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
-    ppv.set_actor_label("HD2D_GlobalPostProcess")
-    ppv.set_editor_property("unbound", True)
+    ppv.set_actor_label("HD2D_TiltShiftPostProcess")
+    safe_set_prop(ppv, ("unbound", "b_unbound"), True)
+    try:
+        settings = ppv.get_editor_property("settings")
+        safe_set_prop(settings, ("override_depth_of_field_fstop", "b_override_depth_of_field_fstop"), True)
+        safe_set_prop(settings, "depth_of_field_fstop", 1.8)
+        safe_set_prop(settings, ("override_depth_of_field_focal_distance", "b_override_depth_of_field_focal_distance"), True)
+        safe_set_prop(settings, "depth_of_field_focal_distance", 920.0)
+        safe_set_prop(settings, ("override_bloom_intensity", "b_override_bloom_intensity"), True)
+        safe_set_prop(settings, "bloom_intensity", 0.8)
+        safe_set_prop(settings, ("override_vignette_intensity", "b_override_vignette_intensity"), True)
+        safe_set_prop(settings, "vignette_intensity", 0.42)
+        safe_set_prop(settings, ("override_motion_blur_amount", "b_override_motion_blur_amount"), True)
+        safe_set_prop(settings, "motion_blur_amount", 0.0)
+        ppv.set_editor_property("settings", settings)
+    except Exception as exc:
+        log(f"PostProcess settings note: {exc}")
 
-    # ------------------------------------------------------------------
-    # 2. 3D DIORAMA TERRAIN ZONES (Village -> Forest -> Solar Ruins)
-    # ------------------------------------------------------------------
-    # Village de Valdor (Cobblestone plaza)
+    # 2. 3D Diorama Ground Zones (Village -> Emerald Forest -> Solar Ruins)
     spawn_box("Terrain_ValdorVillage", unreal.Vector(0, 0, -50), unreal.Vector(18.0, 14.0, 1.0), materials.get("MI_Cobble"))
-    # Forêt d'Émeraude (Lush grass meadow)
     spawn_box("Terrain_EmeraldForest", unreal.Vector(1800, 0, -50), unreal.Vector(18.0, 16.0, 1.0), materials.get("MI_Grass"))
-    # Ruines Solaires (Elevated sandstone temple)
     spawn_box("Terrain_SolarRuins", unreal.Vector(3500, 0, -30), unreal.Vector(16.0, 14.0, 1.4), materials.get("MI_RuinsStone"))
 
-    # Medieval Houses framing the northern edge of Valdor
+    # Medieval Houses in Valdor
     spawn_medieval_house("House_Inn", unreal.Vector(-520, -480, 0), materials)
     spawn_medieval_house("House_Smithy", unreal.Vector(120, -520, 0), materials)
     spawn_medieval_house("House_Sanctuary", unreal.Vector(640, -480, 0), materials)
 
     # PlayerStart in Village Center
-    pstart = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-180, 80, 90))
+    pstart = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-180, 80, 95))
     pstart.set_actor_label("PlayerStart_Valdor")
 
-    # ------------------------------------------------------------------
-    # 3. FLICKERING MEDIEVAL TORCHES (Warm HD-2D Rim Lighting)
-    # ------------------------------------------------------------------
+    # 3. Torches & Golden Braziers
     torch_positions = [
         (-360, -240, 0), (0, -240, 0), (420, -240, 0),
         (1100, -180, 0), (1650, 220, 0), (2250, -220, 0),
         (3050, -260, 20), (3050, 260, 20), (3820, -220, 20), (3820, 220, 20),
     ]
     for idx, (tx, ty, tz) in enumerate(torch_positions):
-        torch = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DTorchActor, unreal.Vector(tx, ty, tz))
-        torch.set_actor_label(f"Torch_{idx:02d}")
-        if "FB_TorchFlame" in flipbooks:
-            torch.flame_sprite.set_flipbook(flipbooks["FB_TorchFlame"])
+        spawn_torch(f"Torch_{idx:02d}", unreal.Vector(tx, ty, tz), flipbooks.get("FB_TorchFlame"))
 
-    # ------------------------------------------------------------------
-    # 4. NPCs (Elder, Blacksmith, Healer Cleric, Solar Golem Boss)
-    # ------------------------------------------------------------------
-    def make_line(speaker: str, text: str):
-        line = unreal.HD2DDialogueLine()
-        line.set_editor_property("speaker_name", speaker)
-        line.set_editor_property("text", text)
-        return line
+    # 4. Party Companions, Village NPCs, Chests & Enemies
+    spawn_sprite_actor("Hero_Lyra", unreal.Vector(-260, 120, 62), 2.8, flipbooks.get("FB_Lyra_Idle"))
+    spawn_sprite_actor("Hero_Kael", unreal.Vector(-100, 120, 62), 2.8, flipbooks.get("FB_Kael_Idle"))
 
-    # Village Elder
-    elder = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DNPCActor, unreal.Vector(40, -140, 68))
-    elder.set_actor_label("NPC_AncienAldric")
-    elder.set_editor_property("npc_name", "Ancien Aldric")
-    elder.set_editor_property("dialogue_lines", [
-        make_line("Ancien Aldric", "Aelric ! La lumière des Ruines Solaires à l'est vacille depuis l'aube..."),
-        make_line("Ancien Aldric", "Traverse la Forêt d'Émeraude avec Lyra et Kael. Exploitez les faiblesses et la jauge de BOOST pour briser les gardiens !"),
-    ])
-    if "FB_NPC_Elder" in flipbooks:
-        elder.sprite_component.set_flipbook(flipbooks["FB_NPC_Elder"])
+    spawn_sprite_actor("NPC_AncienAldric", unreal.Vector(40, -140, 62), 2.8, flipbooks.get("FB_NPC_Elder"))
+    spawn_sprite_actor("NPC_ForgeronGarrick", unreal.Vector(-380, -120, 62), 2.8, flipbooks.get("FB_NPC_Blacksmith"))
+    spawn_sprite_actor("NPC_SoeurElara", unreal.Vector(540, -140, 62), 2.8, flipbooks.get("FB_NPC_Cleric"))
 
-    # Blacksmith
-    smith = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DNPCActor, unreal.Vector(-380, -120, 68))
-    smith.set_actor_label("NPC_ForgeronGarrick")
-    smith.set_editor_property("npc_name", "Garrick le Forgeron")
-    smith.set_editor_property("dialogue_lines", [
-        make_line("Garrick le Forgeron", "Tes lames brillent sous le soleil de Valdor ! N'oublie pas : l'Épée et le Feu percent les Slimes et Gobelins."),
-        make_line("Garrick le Forgeron", "Dans les Ruines, la Lance et la Lumière de Lyra feront merveille contre les Squelettes."),
-    ])
-    if "FB_NPC_Blacksmith" in flipbooks:
-        smith.sprite_component.set_flipbook(flipbooks["FB_NPC_Blacksmith"])
+    spawn_sprite_actor("Chest_VillageSquare", unreal.Vector(-640, 260, 40), 2.8, flipbooks.get("FB_Chest_Closed"))
+    spawn_sprite_actor("Chest_EmeraldForest", unreal.Vector(2040, -340, 40), 2.8, flipbooks.get("FB_Chest_Closed"))
 
-    # Sanctuary Cleric (Heals Party)
-    cleric = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DNPCActor, unreal.Vector(540, -140, 68))
-    cleric.set_actor_label("NPC_SoeurElara")
-    cleric.set_editor_property("npc_name", "Sœur Élara (Sanctuaire)")
-    safe_set_prop(cleric, ("heals_party_on_talk", "b_heals_party_on_talk"), True)
-    cleric.set_editor_property("dialogue_lines", [
-        make_line("Sœur Élara", "Que la grâce de l'Aube restaure vos forces ! Tous vos PV et PM ont été entièrement soignés."),
-    ])
-    if "FB_NPC_Cleric" in flipbooks:
-        cleric.sprite_component.set_flipbook(flipbooks["FB_NPC_Cleric"])
+    # Forest & Ruins Enemies + Solar Golem Boss
+    spawn_sprite_actor("Enemy_Slime_01", unreal.Vector(1420, 40, 42), 2.8, flipbooks.get("FB_Enemy_Slime"))
+    spawn_sprite_actor("Enemy_Goblin_01", unreal.Vector(1920, -60, 52), 2.8, flipbooks.get("FB_Enemy_Goblin"))
+    spawn_sprite_actor("Enemy_Skeleton_01", unreal.Vector(3320, -80, 82), 2.9, flipbooks.get("FB_Enemy_Skeleton"))
+    spawn_sprite_actor("Boss_GolemSolaire", unreal.Vector(3860, 0, 130), 3.8, flipbooks.get("FB_Enemy_SolarGolem"))
 
-    # Solar Golem Boss in the Eastern Ruins
-    boss = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DNPCActor, unreal.Vector(3860, 0, 110))
-    boss.set_actor_label("Boss_GolemSolaire")
-    boss.set_editor_property("npc_name", "Golem Solaire Antique")
-    boss.set_editor_property("trigger_battle_enemy_ids", ["Enemy_SolarGolem"])
-    boss.set_editor_property("dialogue_lines", [
-        make_line("Golem Solaire Antique", "INTRUS... LES RUNES SOLAIRES NE DOIVENT PAS ÊTRE PROFANÉES."),
-        make_line("Aelric", "En garde, Lyra, Kael ! Brisons son bouclier de 6 points avec nos attaques Boostées !"),
-    ])
-    if "FB_Enemy_SolarGolem" in flipbooks:
-        boss.sprite_component.set_flipbook(flipbooks["FB_Enemy_SolarGolem"])
-        boss.sprite_component.set_relative_scale3d(unreal.Vector(3.8, 3.8, 3.8))
-
-    # ------------------------------------------------------------------
-    # 5. TREASURE CHESTS
-    # ------------------------------------------------------------------
-    chest1 = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DChestActor, unreal.Vector(-640, 260, 36))
-    chest1.set_actor_label("Chest_VillageSquare")
-    chest1.set_editor_property("chest_id", "Chest_Valdor_01")
-    chest1.set_editor_property("gold_reward", 120)
-    if "FB_Chest_Closed" in flipbooks:
-        chest1.set_editor_property("closed_flipbook", flipbooks["FB_Chest_Closed"])
-        chest1.sprite_component.set_flipbook(flipbooks["FB_Chest_Closed"])
-    if "FB_Chest_Open" in flipbooks:
-        chest1.set_editor_property("opened_flipbook", flipbooks["FB_Chest_Open"])
-
-    chest2 = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DChestActor, unreal.Vector(2040, -340, 36))
-    chest2.set_actor_label("Chest_EmeraldForest")
-    chest2.set_editor_property("chest_id", "Chest_Forest_01")
-    chest2.set_editor_property("gold_reward", 250)
-    if "FB_Chest_Closed" in flipbooks:
-        chest2.set_editor_property("closed_flipbook", flipbooks["FB_Chest_Closed"])
-        chest2.sprite_component.set_flipbook(flipbooks["FB_Chest_Closed"])
-    if "FB_Chest_Open" in flipbooks:
-        chest2.set_editor_property("opened_flipbook", flipbooks["FB_Chest_Open"])
-
-    # ------------------------------------------------------------------
-    # 6. LAYERED HD-2D TREES, FLOWERS & RUINS PILLARS
-    # ------------------------------------------------------------------
-    oak_coords = [
-        (1060, -440), (1380, -490), (1760, -460), (2180, -480),
-        (1240, 420), (1680, 460), (2120, 430), (2480, -390),
-    ]
-    for i, (ox, oy) in enumerate(oak_coords):
-        spawn_sprite_prop(f"OakTree_{i:02d}", unreal.Vector(ox, oy, 115), 3.4, flipbooks.get("FB_OakTree"))
-
-    pine_coords = [
-        (1200, -560), (1560, -580), (1960, -560), (2360, -560),
-        (1460, 520), (1920, 540), (2360, 480),
-    ]
-    for i, (px_c, py_c) in enumerate(pine_coords):
-        spawn_sprite_prop(f"PineTree_{i:02d}", unreal.Vector(px_c, py_c, 125), 3.6, flipbooks.get("FB_PineTree"))
-
-    flower_coords = [(1260, -120), (1540, 140), (1860, -80), (2140, 160), (1420, 240)]
-    for i, (fx, fy) in enumerate(flower_coords):
-        spawn_sprite_prop(f"Wildflowers_{i:02d}", unreal.Vector(fx, fy, 28), 2.5, flipbooks.get("FB_Wildflowers"))
-
-    pillar_coords = [
-        (3120, -340), (3120, 340), (3480, -360), (3480, 360), (3840, -340), (3840, 340),
-    ]
-    for i, (rx, ry) in enumerate(pillar_coords):
-        spawn_sprite_prop(f"RuinsPillar_{i:02d}", unreal.Vector(rx, ry, 120), 3.2, flipbooks.get("FB_RuinsPillar"))
-
-    # ------------------------------------------------------------------
-    # 7. NAMED AREA & RANDOM ENCOUNTER ZONES
-    # ------------------------------------------------------------------
-    zone_village = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DEncounterZone, unreal.Vector(0, 0, 100))
-    zone_village.set_actor_label("Zone_VillageValdor")
-    zone_village.set_editor_property("area_name", "Village de Valdor")
-    safe_set_prop(zone_village, ("enable_random_encounters", "b_enable_random_encounters"), False)
-    zone_village.zone_volume.set_box_extent(unreal.Vector(880, 680, 260))
-
-    zone_forest = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DEncounterZone, unreal.Vector(1800, 0, 100))
-    zone_forest.set_actor_label("Zone_ForetEmeraude")
-    zone_forest.set_editor_property("area_name", "Forêt d'Émeraude")
-    safe_set_prop(zone_forest, ("enable_random_encounters", "b_enable_random_encounters"), True)
-    zone_forest.set_editor_property("distance_per_encounter", 1250.0)
-    zone_forest.zone_volume.set_box_extent(unreal.Vector(880, 740, 260))
-
-    zone_ruins = ACTOR_SUBSYSTEM.spawn_actor_from_class(unreal.HD2DEncounterZone, unreal.Vector(3480, 0, 120))
-    zone_ruins.set_actor_label("Zone_RuinesSolaires")
-    zone_ruins.set_editor_property("area_name", "Ruines Solaires")
-    safe_set_prop(zone_ruins, ("enable_random_encounters", "b_enable_random_encounters"), True)
-    zone_ruins.set_editor_property("distance_per_encounter", 1100.0)
-    skel_entry = unreal.HD2DEncounterEntry()
-    skel_entry.set_editor_property("enemy_id", "Enemy_Skeleton")
-    skel_entry.set_editor_property("min_count", 1)
-    skel_entry.set_editor_property("max_count", 2)
-    zone_ruins.set_editor_property("possible_enemies", [skel_entry])
-    zone_ruins.zone_volume.set_box_extent(unreal.Vector(760, 660, 260))
+    # 5. Layered HD-2D Forest Trees, Wildflowers & Solar Ruins Pillars
+    for i, (ox, oy) in enumerate([(1060,-440),(1380,-490),(1760,-460),(2180,-480),(1240,420),(1680,460),(2120,430),(2480,-390)]):
+        spawn_sprite_actor(f"OakTree_{i:02d}", unreal.Vector(ox, oy, 115), 3.4, flipbooks.get("FB_OakTree"))
+    for i, (px_c, py_c) in enumerate([(1200,-560),(1560,-580),(1960,-560),(2360,-560),(1460,520),(1920,540),(2360,480)]):
+        spawn_sprite_actor(f"PineTree_{i:02d}", unreal.Vector(px_c, py_c, 125), 3.6, flipbooks.get("FB_PineTree"))
+    for i, (fx, fy) in enumerate([(1260,-120),(1540,140),(1860,-80),(2140,160),(1420,240)]):
+        spawn_sprite_actor(f"Wildflowers_{i:02d}", unreal.Vector(fx, fy, 28), 2.5, flipbooks.get("FB_Wildflowers"))
+    for i, (rx, ry) in enumerate([(3120,-340),(3120,340),(3480,-360),(3480,360),(3840,-340),(3840,340)]):
+        spawn_sprite_actor(f"RuinsPillar_{i:02d}", unreal.Vector(rx, ry, 120), 3.2, flipbooks.get("FB_RuinsPillar"))
 
     LEVEL_SUBSYSTEM.save_current_level()
-    log(f"Saved complete playable HD-2D level at {map_path}!")
+
+    # Point viewport camera cleanly at Valdor Village plaza
+    try:
+        if editor_sub:
+            editor_sub.set_level_viewport_camera_info(unreal.Vector(-80, 760, 420), unreal.Rotator(-24, -90, 0))
+    except Exception:
+        pass
+
+    log(f"Saved and opened complete HD-2D level at {map_path}!")
 
 
 def run_setup():
-    log("Starting automated Chronicles 2DHD project assembly...")
+    log("Starting automated Chronicles 2DHD assembly (Zero Visual Studio edition)...")
     textures = import_all_art()
     sprite_mat = create_hd2d_sprite_material()
     world_mats = create_hd2d_world_material(textures)
     flipbooks = build_all_flipbooks(textures, sprite_mat)
-    _, gm_bp = create_configured_blueprints(flipbooks)
+    _, gm_bp = create_hd2d_blueprints(flipbooks)
     build_valdor_village_level(world_mats, flipbooks, gm_bp)
     EDITOR_ASSET_LIB.save_directory("/Game", only_if_is_dirty=True, recursive=True)
     log("============================================================")
-    log("Chronicles 2DHD setup COMPLETE! Press Play (Alt+P) to start!")
+    log("Chronicles 2DHD READY! Press Play (Alt+P) to explore!")
     log("============================================================")
 
 

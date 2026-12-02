@@ -2,21 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.4",
 	"Category": "",
-	"Description": "Chronicles 2DHD - Medieval Fantasy HD-2D Turn-Based RPG built for Unreal Engine 5.4/5.5",
-	"Modules": [
-		{
-			"Name": "Chronicles2DHD",
-			"Type": "Runtime",
-			"LoadingPhase": "Default",
-			"AdditionalDependencies": [
-				"Engine",
-				"Paper2D",
-				"UMG",
-				"Slate",
-				"SlateCore"
-			]
-		}
-	],
+	"Description": "Chronicles 2DHD - Medieval Fantasy HD-2D RPG for Unreal Engine 5.4 / 5.5 (Zero Visual Studio / Blueprint + Python edition)",
 	"Plugins": [
 		{
 			"Name": "Paper2D",
